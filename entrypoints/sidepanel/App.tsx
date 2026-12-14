@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { storage } from '#imports'
-import { adminOrderUrl, fetchDeclaration, fetchShippingQueue, NotSignedInError } from '@/lib/admin-api'
+import { adminOrderUrl, fetchDeclaration, fetchShippingQueue, NotSignedInError, orderIdInActiveTab } from '@/lib/admin-api'
 import { ADMIN_URL } from '@/lib/config'
 import { fillActiveTab, scanActiveTab } from '@/lib/content-messages'
 import type { QueuedOrder } from '@/lib/declaration'
-import { DeclarationNotConfirmedError, nonLatinFields, toShipment, type Shipment } from '@/lib/shipment'
+import { nonLatinFields, toShipment, type Shipment } from '@/lib/shipment'
 
 // In extension storage, so the chosen order survives closing and reopening the panel.
 const selectedShipment = storage.defineItem<Shipment | null>('local:selectedShipment', { fallback: null })
@@ -31,19 +31,19 @@ export default function App() {
   return (
     <main>
       <h1>EMS 自动填写</h1>
-      <OrderQueue chosenOrderId={shipment?.content.order_id ?? null} onChosen={choose} />
+      <OrderPicker chosenOrderId={shipment?.content.order_id ?? null} onChosen={choose} />
       {shipment && <ShipmentSummary shipment={shipment} />}
       <PageActions shipment={shipment} />
     </main>
   )
 }
 
-type OrderQueueProps = {
+type OrderPickerProps = {
   chosenOrderId: string | null
   onChosen: (shipment: Shipment) => Promise<void>
 }
 
-function OrderQueue({ chosenOrderId, onChosen }: OrderQueueProps) {
+function OrderPicker({ chosenOrderId, onChosen }: OrderPickerProps) {
   const [orders, setOrders] = useState<QueuedOrder[] | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
@@ -56,10 +56,11 @@ function OrderQueue({ chosenOrderId, onChosen }: OrderQueueProps) {
     }
   }
 
-  async function choose(order: QueuedOrder) {
+  // From the queue or from the open order page, the order is loaded the same way.
+  async function choose(findOrderId: () => string | Promise<string>) {
     setNotice(null)
     try {
-      await onChosen(toShipment(await fetchDeclaration(order.id)))
+      await onChosen(toShipment(await fetchDeclaration(await findOrderId())))
     } catch (error) {
       setNotice(problemNotice(error))
     }
@@ -71,6 +72,12 @@ function OrderQueue({ chosenOrderId, onChosen }: OrderQueueProps) {
 
   return (
     <section>
+      <h2>订单</h2>
+      <div className="actions">
+        <button type="button" onClick={() => choose(orderIdInActiveTab)}>
+          载入当前订单页
+        </button>
+      </div>
       <h2>
         待发货 <button type="button" onClick={load}>刷新</button>
       </h2>
@@ -78,7 +85,7 @@ function OrderQueue({ chosenOrderId, onChosen }: OrderQueueProps) {
       <ul className="orders">
         {orders?.map((order) => (
           <li key={order.id}>
-            <button type="button" className={order.id === chosenOrderId ? 'chosen' : ''} onClick={() => choose(order)}>
+            <button type="button" className={order.id === chosenOrderId ? 'chosen' : ''} onClick={() => choose(() => order.id)}>
               #{order.order_number} {order.recipient} · {order.destination}
               {!order.is_declaration_confirmed && <span className="badge">报关未确认</span>}
             </button>
@@ -93,6 +100,7 @@ function OrderQueue({ chosenOrderId, onChosen }: OrderQueueProps) {
 function ShipmentSummary({ shipment }: { shipment: Shipment }) {
   const { content, grossWeightG } = shipment
   const nonLatin = nonLatinFields(shipment)
+  const adminLink = { href: adminOrderUrl(content.order_id), text: '在后台打开这个订单' }
   return (
     <section>
       <h2>订单 #{content.order_number}</h2>
@@ -106,13 +114,24 @@ function ShipmentSummary({ shipment }: { shipment: Shipment }) {
           </li>
         ))}
       </ul>
-      <p>毛重 {(grossWeightG / 1000).toFixed(3)} kg</p>
+      <p>毛重 {grossWeightG === null ? '未称重' : `${(grossWeightG / 1000).toFixed(3)} kg`}</p>
+      {!shipment.isConfirmed && (
+        <NoticeView
+          notice={{
+            text: '报关资料还没有确认，按草稿填写：毛重留空，下面这些还缺，请在 My Page 上补上或先在后台补全：',
+            details: shipment.missing,
+            link: adminLink,
+            isProblem: true,
+          }}
+        />
+      )}
       {nonLatin.length > 0 && (
         <NoticeView
           notice={{
             // The declaration is a snapshot, so a corrected address needs it confirmed again.
             text: '这些字段不是拉丁字母，日本邮政不接受。请在后台改好地址，并重新确认报关资料：',
             details: nonLatin,
+            link: adminLink,
             isProblem: true,
           }}
         />
@@ -129,7 +148,7 @@ function PageActions({ shipment }: { shipment: Shipment | null }) {
     try {
       const report = await fillActiveTab(chosen)
       setNotice({
-        text: `页面 ${report.screenId}：已填写 ${report.filled} 项。检查无误后再点下一步。`,
+        text: `${report.title}（${report.screenId}）：已填写 ${report.filled} 项。${report.next}`,
         details: report.problems,
         isProblem: report.problems.length > 0,
       })
@@ -192,14 +211,6 @@ function NoticeView({ notice }: { notice: Notice | null }) {
 }
 
 function problemNotice(error: unknown): Notice {
-  if (error instanceof DeclarationNotConfirmedError) {
-    return {
-      text: error.message,
-      details: error.missing,
-      link: { href: adminOrderUrl(error.orderId), text: '在后台打开这个订单' },
-      isProblem: true,
-    }
-  }
   if (error instanceof NotSignedInError) {
     return { text: error.message, link: { href: `${ADMIN_URL}/app`, text: '打开后台' }, isProblem: true }
   }

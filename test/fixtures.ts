@@ -1,4 +1,4 @@
-import type { DeclarationContent, DeclarationParty } from '@/lib/declaration'
+import type { DeclarationContent, DeclarationParty, DeclaredItem } from '@/lib/declaration'
 import type { Shipment } from '@/lib/shipment'
 
 export function recipient(overrides: Partial<DeclarationParty> = {}): DeclarationParty {
@@ -15,6 +15,20 @@ export function recipient(overrides: Partial<DeclarationParty> = {}): Declaratio
   }
 }
 
+export function declaredItem(overrides: Partial<DeclaredItem> = {}): DeclaredItem {
+  return {
+    description: 'Cigarettes',
+    hs_code: '2402.20',
+    origin_country: 'JP',
+    quantity: 2,
+    unit_value: 6000,
+    total_value: 12000,
+    net_weight_g: 400,
+    sticks: 400,
+    ...overrides,
+  }
+}
+
 export function declarationContent(overrides: Partial<DeclarationContent> = {}): DeclarationContent {
   return {
     order_id: 'order_01',
@@ -23,18 +37,7 @@ export function declarationContent(overrides: Partial<DeclarationContent> = {}):
     currency: 'JPY',
     sender: recipient({ name: 'Warehouse', country_code: 'JP' }),
     recipient: recipient(),
-    items: [
-      {
-        description: 'Cigarettes',
-        hs_code: '2402.20',
-        origin_country: 'JP',
-        quantity: 2,
-        unit_value: 6000,
-        total_value: 12000,
-        net_weight_g: 400,
-        sticks: 400,
-      },
-    ],
+    items: [declaredItem()],
     total_value: 12000,
     shipping_fee: 3000,
     net_weight_g: 400,
@@ -43,5 +46,9 @@ export function declarationContent(overrides: Partial<DeclarationContent> = {}):
 }
 
 export function shipment(overrides: Partial<DeclarationContent> = {}): Shipment {
-  return { content: declarationContent(overrides), grossWeightG: 650 }
+  return { content: declarationContent(overrides), isConfirmed: true, grossWeightG: 650, missing: [] }
+}
+
+export function draftShipment(overrides: Partial<DeclarationContent> = {}): Shipment {
+  return { content: declarationContent(overrides), isConfirmed: false, grossWeightG: null, missing: ['item 1 (Seven Stars): HS code'] }
 }

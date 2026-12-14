@@ -6,7 +6,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'EMS 自动填写',
-    description: "Fills Japan Post's EMS form (International Mail My Page) from the store's confirmed customs declarations.",
+    description: "Fills Japan Post's EMS form (International Mail My Page) from the store's customs declarations.",
     // Without a popup, an action is still needed for the toolbar icon that opens the side panel.
     action: { default_title: 'EMS 自动填写' },
     permissions: ['storage'],

@@ -1,3 +1,4 @@
+import { browser } from '#imports'
 import { ADMIN_URL } from './config'
 import type { DeclarationResponse, QueuedOrder } from './declaration'
 
@@ -7,7 +8,31 @@ export class NotSignedInError extends Error {
   }
 }
 
+export class NotOnAdminOrderError extends Error {
+  constructor() {
+    super(`请在当前标签页打开后台的订单详情页（${ADMIN_URL}/app/orders/…），再点这个按钮。`)
+  }
+}
+
 export class AdminApiError extends Error {}
+
+/** The order open in the active tab, so staff can start from the admin's order page. */
+export async function orderIdInActiveTab(): Promise<string> {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
+  const orderId = orderIdFromAdminUrl(tab?.url)
+  if (!orderId) {
+    throw new NotOnAdminOrderError()
+  }
+  return orderId
+}
+
+/** The order id in an admin order page's URL, such as …/app/orders/order_01…; null for any other page. */
+export function orderIdFromAdminUrl(url: string | undefined): string | null {
+  if (!url?.startsWith(`${ADMIN_URL}/`)) {
+    return null
+  }
+  return new URL(url).pathname.match(/^\/app\/orders\/(order_[0-9A-Za-z]+)(?:\/|$)/)?.[1] ?? null
+}
 
 export async function fetchShippingQueue(): Promise<QueuedOrder[]> {
   const body = await getFromAdmin<{ orders: QueuedOrder[] }>('/admin/shipping-queue')

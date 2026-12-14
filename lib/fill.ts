@@ -5,8 +5,10 @@ import type { Shipment } from './shipment'
 /** What filling a screen did. Staff check the page before moving on, so problems are reported, not fatal. */
 export type FillReport = {
   screenId: string
+  title: string
   filled: number
   problems: string[]
+  next: string
 }
 
 export class UnmappedScreenError extends Error {
@@ -24,13 +26,18 @@ export function fillScreen(doc: Document, shipment: Shipment, screens: EmsScreen
     throw new UnmappedScreenError(screenId)
   }
 
-  const report: FillReport = { screenId: screen.id, filled: 0, problems: [] }
-  for (const rule of screen.fields) {
-    const value = rule.value(shipment)
+  const report: FillReport = {
+    screenId: screen.id,
+    title: screen.title,
+    filled: 0,
+    problems: clickButtons(doc, screen.clicks ?? []),
+    next: screen.next,
+  }
+  for (const [name, value] of Object.entries(screen.values(shipment, doc))) {
     if (value === null) {
       continue
     }
-    const problem = fillControl(doc, rule.name, toFormText(String(value)))
+    const problem = fillControl(doc, name, toFormText(String(value)))
     if (problem) {
       report.problems.push(problem)
     } else {
@@ -40,19 +47,48 @@ export function fillScreen(doc: Document, shipment: Shipment, screens: EmsScreen
   return report
 }
 
+/** Clicks each button by id; returns the ones the page does not have. */
+function clickButtons(doc: Document, buttonIds: string[]): string[] {
+  return buttonIds.flatMap((buttonId) => {
+    const button = doc.getElementById(buttonId)
+    button?.click()
+    return button ? [] : [`${buttonId}：页面上没有这个按钮`]
+  })
+}
+
 /** Fills one control by name; returns why it could not, or null once filled. */
 function fillControl(doc: Document, name: string, value: string): string | null {
-  const control = doc.getElementsByName(name)[0]
-  if (!isFormControl(control)) {
+  const controls = [...doc.getElementsByName(name)].filter(isFormControl)
+  const [control] = controls
+  if (!control) {
     return `${name}：页面上没有这个字段`
   }
-  if (control.type === 'radio' || control.type === 'checkbox') {
-    return `${name}：单选框和复选框还不支持`
+  if (control.type === 'radio') {
+    return chooseRadio(controls, name, value)
+  }
+  if (control.type === 'checkbox') {
+    return `${name}：复选框留给你自己勾选`
   }
   if (control instanceof HTMLSelectElement && ![...control.options].some((option) => option.value === value)) {
     return `${name}：没有“${value}”这个选项`
   }
+  // A script can set more than the page allows; the server would then reject the form.
+  const maxLength = control instanceof HTMLSelectElement ? -1 : control.maxLength
+  if (maxLength > 0 && value.length > maxLength) {
+    setValueLikeTyping(control, value.slice(0, maxLength))
+    return `${name}：超过 ${maxLength} 个字符，已截断，请检查`
+  }
   setValueLikeTyping(control, value)
+  return null
+}
+
+function chooseRadio(group: FormControl[], name: string, value: string): string | null {
+  const choice = group.find((radio) => radio.value === value)
+  if (!choice) {
+    return `${name}：没有“${value}”这个选项`
+  }
+  // Clicking checks it and runs the page's own handlers, as choosing it by hand does.
+  choice.click()
   return null
 }
 

@@ -2,9 +2,9 @@
 
 A Chrome extension that fills Japan Post's EMS form on
 [International Mail My Page](https://www.int-mypage.post.japanpost.jp/mypage/M010000.do)
-(国際郵便マイページサービス, PC version) from the store's confirmed customs declarations. It fills the
+(国際郵便マイページサービス, PC version) from the store's customs declarations. It fills the
 screen in front of you and stops: staff check each page and click "next" themselves. It never
-submits a form.
+submits a form, and never registers a shipment.
 
 It is proposal 5 of the store's EMS plan (`my-medusa-store/docs/requirements-gap-and-plan.md`,
 section 5) and reads what the store backend already produces for the EMS entry sheet.
@@ -13,17 +13,17 @@ section 5) and reads what the store backend already produces for the EMS entry s
 
 | Part | File | Job |
 | --- | --- | --- |
-| Side panel | `entrypoints/sidepanel/` | Lists orders waiting to ship, loads the chosen one, runs "fill" and "scan" on the current tab |
-| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue` and `GET /admin/orders/:id/declaration` |
-| Shipment rules | `lib/shipment.ts`, `lib/form-text.ts` | Which declarations may be shipped; text as Japan Post accepts it |
+| Side panel | `entrypoints/sidepanel/` | Loads an order (from the admin order page in the current tab, or the queue), runs "fill" and "scan" on the current tab |
+| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue`, `GET /admin/orders/:id/declaration`, the order id in an admin order page's URL |
+| Shipment rules | `lib/shipment.ts`, `lib/form-text.ts` | What a shipment is filled from; text as Japan Post accepts it |
 | Content script | `entrypoints/ems.content.ts` | Runs on My Page; answers the side panel's "scan" and "fill" requests |
-| Field map | `lib/ems-screens.ts` | For each My Page screen, which control gets which value. **Empty until the screens are scanned** |
+| Field map | `lib/ems-screens.ts` | For each My Page screen, which control gets which value, and what staff do next |
 | Filling, scanning | `lib/fill.ts`, `lib/field-scan.ts` | Set values the way typing does; list a screen's controls |
 
 Filling a page:
 
 ```
-side panel ── fetch (admin session cookie) ──► store admin: confirmed declaration
+side panel ── fetch (admin session cookie) ──► store admin: the order's declaration
      │
      └─ tabs.sendMessage({ type: 'fill', shipment }) ──► ems.content.ts ──► fillScreen()
                                                           screen id from <form id="M…">
@@ -34,14 +34,34 @@ side panel ── fetch (admin session cookie) ──► store admin: confirmed 
 `https://riyan2.raku-den.net/app` in the same Chrome profile. It stores no API key, and the admin
 sees each request as that staff member.
 
+**Shipping an order.** Open the order in the admin, click **载入当前订单页** in the side panel,
+then in My Page go to Create New Labels and click **填写此页** on each screen:
+
+| Screen | Step | Filled from the declaration |
+| --- | --- | --- |
+| M060000 → M060105 | ① Sender | name, address, postal code, prefecture, phone (or pick it from the address book) |
+| M060400 → M060505 | ② Recipient | country, name (and company), address, state, postal code, phone |
+| M060800 | ③ Contents | EMS (Goods); the next item not yet added; E-commerce goods; total value |
+| M060900 | ④ Shipping information | gross weight, Commercial terms, order number as invoice and reference number |
+| M061000 | ⑤ Confirm | nothing: staff check it and click Register Shipment |
+
+Each item on ③ is added with its row's Confirm button, which reloads the page, so that screen
+is filled once per item. The dangerous-goods statement on ③ is the sender's own and is left
+for staff to tick.
+
 **Rules.**
 
-- Only a confirmed declaration is filled. A draft can still change and has no gross weight.
-  The rule is that $\operatorname{toShipment}(r)$ is defined $\iff r.\texttt{declaration} \neq \texttt{null}$.
-- My Page takes Latin letters only. Full-width letters and digits are filled half-width (NFKC).
-  Any other non-Latin field, such as an address typed in Chinese, is flagged in the panel. The
-  declaration is a snapshot, so after correcting the address in the admin, confirm the
-  declaration again.
+- A confirmed declaration is filled with its gross weight. A draft is filled too, so an order
+  can go out before its declaration is complete: the panel lists what the draft lacks and the
+  gross weight is left empty:
+
+  $$\operatorname{grossWeight}(d) = \begin{cases} w & d \text{ confirmed, weighed at } w \\ \text{empty} & d \text{ a draft} \end{cases}$$
+
+- My Page takes Latin letters. Full-width letters and digits are filled half-width (NFKC). The
+  recipient's name and address may be in Chinese when the destination is Chinese-speaking
+  (CN, HK, MO, TW), as My Page itself says; any other non-Latin field is flagged in the panel.
+  The declaration is a snapshot, so after correcting the address in the admin, load the order
+  again. The backend's EMS entry sheet (`src/lib/declaration/print.ts`) applies the same rule.
 - `lib/declaration.ts` copies the backend's response types. Change them together.
 
 ## Develop
@@ -62,9 +82,10 @@ To work against a local backend, set `ADMIN_URL` in `lib/config.ts` to `http://l
 1. Open the screen in My Page, open the side panel (toolbar icon), and click **扫描字段**. The
    screen's controls are copied as JSON: names, labels, length limits, select options and inline
    handlers. Nothing typed in the page is copied, and neither is the session or the CSRF token.
-2. Add an `EmsScreen` to `lib/ems-screens.ts` with one `FieldRule` per control to fill, keyed by
-   the control's `name`.
+2. Add an `EmsScreen` to `lib/ems-screens.ts`: `values` returns one entry per control to fill,
+   keyed by the control's `name`, in the order to fill them. A choice the page makes with a
+   button instead of a control goes in `clicks`, by the button's id.
 3. Watch the scan's `onchange` entries. A handler that calls `submitCommand(...)` reloads the
    page, so fill that control last or by hand.
-4. Add a test in `lib/fill.test.ts` for any value that needs converting, such as a country code
-   to My Page's option value.
+4. Add a test in `lib/ems-screens.test.ts` for any value that needs converting or choosing, such
+   as which item a screen fills next.

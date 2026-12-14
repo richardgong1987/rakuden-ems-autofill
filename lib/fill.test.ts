@@ -7,12 +7,13 @@ import { fillScreen, UnmappedScreenError } from './fill'
 const screen: EmsScreen = {
   id: 'M999999',
   title: 'Recipient',
-  fields: [
-    { name: 'bean.name', value: ({ content }) => content.recipient.name },
-    { name: 'bean.zip', value: ({ content }) => content.recipient.postal_code },
-    { name: 'bean.country', value: ({ content }) => content.recipient.country_code },
-    { name: 'bean.company', value: ({ content }) => content.recipient.company },
-  ],
+  values: ({ content }) => ({
+    'bean.name': content.recipient.name,
+    'bean.zip': content.recipient.postal_code,
+    'bean.country': content.recipient.country_code,
+    'bean.company': content.recipient.company,
+  }),
+  next: 'Check, then go on.',
 }
 
 function control<T extends HTMLElement>(name: string): T {
@@ -22,10 +23,13 @@ function control<T extends HTMLElement>(name: string): T {
 beforeEach(() => {
   document.body.innerHTML = `
     <form id="M999999" action="/mypage/M999999.do">
-      <input name="bean.name">
+      <input name="bean.name" maxlength="20">
       <input name="bean.zip">
       <select name="bean.country"><option value="">--</option><option value="CN">CHINA</option></select>
       <input name="bean.company" value="kept">
+      <input type="radio" name="bean.terms" value="false"><input type="radio" name="bean.terms" value="true" checked>
+      <input type="hidden" name="bean.type" value="0">
+      <button type="button" id="TYPE_GOODS"></button>
     </form>`
 })
 
@@ -39,7 +43,7 @@ describe('fillScreen', () => {
     expect(control<HTMLInputElement>('bean.name').value).toBe('Wang Fang')
     expect(control<HTMLSelectElement>('bean.country').value).toBe('CN')
     expect(changed).toEqual(['bean.name', 'bean.zip', 'bean.country'])
-    expect(report).toEqual({ screenId: 'M999999', filled: 3, problems: [] })
+    expect(report).toEqual({ screenId: 'M999999', title: 'Recipient', filled: 3, problems: [], next: 'Check, then go on.' })
   })
 
   it('fills full-width digits half-width', () => {
@@ -59,6 +63,34 @@ describe('fillScreen', () => {
 
     expect(control<HTMLSelectElement>('bean.country').value).toBe('')
     expect(report.problems).toEqual(['bean.country：没有“TW”这个选项'])
+  })
+
+  it('cuts a value to the length the page allows and says so', () => {
+    const report = fillScreen(document, shipment({ recipient: recipient({ name: 'Wang Fang of Pudong District' }) }), [screen])
+
+    expect(control<HTMLInputElement>('bean.name').value).toBe('Wang Fang of Pudong ')
+    expect(report.problems).toEqual(['bean.name：超过 20 个字符，已截断，请检查'])
+  })
+
+  it('chooses the radio button with the mapped value', () => {
+    const termsScreen: EmsScreen = { ...screen, values: () => ({ 'bean.terms': 'false' }) }
+
+    fillScreen(document, shipment(), [termsScreen])
+
+    const radios = [...document.getElementsByName('bean.terms')] as HTMLInputElement[]
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false])
+  })
+
+  it('clicks the buttons a screen chooses with before filling it', () => {
+    const goods: EmsScreen = { ...screen, clicks: ['TYPE_GOODS', 'TYPE_GONE'], values: () => ({}) }
+    document.getElementById('TYPE_GOODS')?.addEventListener('click', () => {
+      control<HTMLInputElement>('bean.type').value = '1'
+    })
+
+    const report = fillScreen(document, shipment(), [goods])
+
+    expect(control<HTMLInputElement>('bean.type').value).toBe('1')
+    expect(report.problems).toEqual(['TYPE_GONE：页面上没有这个按钮'])
   })
 
   it('reports a mapped field the page does not have', () => {
