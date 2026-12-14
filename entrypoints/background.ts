@@ -1,3 +1,6 @@
+import { browser, defineBackground } from '#imports'
+
 export default defineBackground(() => {
-  console.log('Hello background!', { id: browser.runtime.id });
-});
+  // The side panel is the extension's only page: the toolbar icon opens it.
+  browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error)
+})
