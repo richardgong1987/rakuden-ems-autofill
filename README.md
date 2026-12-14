@@ -6,6 +6,8 @@ A Chrome extension that fills Japan Post's EMS form on
 screen in front of you and stops: staff check each page and click "next" themselves. It never
 submits a form, and never registers a shipment.
 
+Staff install and use it as described in [the staff guide](docs/staff-guide.zh-CN.md) (Chinese).
+
 It is proposal 5 of the store's EMS plan (`my-medusa-store/docs/requirements-gap-and-plan.md`,
 section 5) and reads what the store backend already produces for the EMS entry sheet.
 
@@ -76,6 +78,19 @@ pnpm build     # .output/chrome-mv3: load it unpacked in chrome://extensions
 
 On the first `pnpm dev`, sign in to the admin and to My Page in the Chrome window it opens.
 To work against a local backend, set `ADMIN_URL` in `lib/config.ts` to `http://localhost:9000`.
+
+## Releases
+
+`.github/workflows/build.yml` tests and packages every push and pull request. A push to `main`
+also publishes a GitHub release `v0.0.<run number>` with the zip, so staff always get the newest
+build from one link:
+
+<https://github.com/richardgong1987/rakuden-ems-autofill/releases/latest/download/rakuden-ems-autofill-chrome.zip>
+
+Staff load it unpacked, and an unpacked extension never updates itself: the side panel compares
+its version with the latest release (`lib/updates.ts`) and offers the download when it is behind.
+For updates without staff doing anything, publish it to the Chrome Web Store as an unlisted item;
+the workflow can then upload each build there instead.
 
 ## Adding a My Page screen to the field map
 

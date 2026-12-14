@@ -2,6 +2,7 @@
   "name": "rakuden-ems-autofill",
   "version": "0.0.0",
   "private": true,
+  "packageManager": "pnpm@12.21.0",
   "description": "Chrome extension that fills Japan Post EMS forms from the store admin's customs declarations",
   "type": "module",
   "scripts": {

@@ -1,0 +1,64 @@
+name: Build the extension
+
+# Every push to main publishes a release, and staff always download the newest from one link:
+# https://github.com/richardgong1987/rakuden-ems-autofill/releases/latest/download/rakuden-ems-autofill-chrome.zip
+# A pull request is built and tested only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Chrome shows this in chrome://extensions, and the side panel compares it with the latest
+  # release to say when a newer build is out, so every build gets its own number.
+  VERSION: 0.0.${{ github.run_number }}
+  ZIP: rakuden-ems-autofill-chrome.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Takes the pnpm version from package.json's packageManager.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm compile
+      - name: Package
+        run: |
+          npm pkg set version="$VERSION"
+          pnpm zip
+          mv .output/*-chrome.zip "$ZIP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension
+          path: ${{ env.ZIP }}
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "$ZIP" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "EMS 自动填写 v$VERSION" \
+            --notes "下载 $ZIP，解压到原来的文件夹覆盖旧文件，再到 chrome://extensions 点这个插件的刷新按钮。安装和使用说明：https://github.com/$GITHUB_REPOSITORY/blob/main/docs/staff-guide.zh-CN.md"

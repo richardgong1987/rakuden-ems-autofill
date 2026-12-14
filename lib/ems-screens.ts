@@ -15,14 +15,15 @@ export type EmsScreen = {
   next: string
 }
 
-// Japan Post's label wizard (国際郵便マイページ → Create New Labels), screen by screen, as
-// scanned from the real pages. Staff move between screens themselves.
+// Japan Post's label wizard (国際郵便マイページ → 送り状作成), screen by screen, as scanned
+// from the real pages. Staff move between screens themselves; the hints name the buttons as
+// My Page's Japanese interface shows them.
 export const EMS_SCREENS: EmsScreen[] = [
   {
     id: 'M060000',
     title: '① 选择寄件人',
     values: () => ({}),
-    next: '从地址簿选仓库地址，或点“直接输入寄件人”，到下一页再点“填写此页”。',
+    next: '从地址簿选仓库地址后点「次へ」；或点「ご依頼主の入力」，到下一页再点“填写此页”。',
   },
   {
     id: 'M060105',
@@ -34,13 +35,13 @@ export const EMS_SCREENS: EmsScreen[] = [
       'addrFromBean.pref': sender.province,
       'addrFromBean.tel': sender.phone,
     }),
-    next: '寄件人只能用拉丁字母。检查无误后点下一步。',
+    next: '寄件人只能用拉丁字母。检查无误后点「次へ」。',
   },
   {
     id: 'M060400',
     title: '② 选择收件人',
     values: () => ({}),
-    next: '点“直接输入收件人地址”，到下一页再点“填写此页”。',
+    next: '点「お届け先の入力」，到下一页再点“填写此页”。',
   },
   {
     id: 'M060505',
@@ -53,7 +54,7 @@ export const EMS_SCREENS: EmsScreen[] = [
       'addrToBean.pref': recipient.province,
       'addrToBean.tel': recipient.phone,
     }),
-    next: '检查无误后点下一步。',
+    next: '检查无误后点「次へ」。',
   },
   {
     id: 'M060800',
@@ -69,7 +70,7 @@ export const EMS_SCREENS: EmsScreen[] = [
     },
     // Adding an item reloads the page, so items go in one at a time; the dangerous-goods
     // statement is the sender's own and is left to staff.
-    next: '已选 EMS（物品），填好下一件内容品：点这一行右边的确认按钮加入，再点“填写此页”填下一件。全部加入后，勾选危险品确认，再点下一步。',
+    next: '已选 EMS(物品)，填好下一件内容品：点这一行右边的「確定」加入，再点“填写此页”填下一件。全部加入后，自己勾选危险品确认，再点「次へ」。',
   },
   {
     id: 'M060900',
@@ -82,13 +83,13 @@ export const EMS_SCREENS: EmsScreen[] = [
       'shippingBean.invoiceNum': content.order_number,
       'shippingBean.senderCstRfrNum': content.order_number,
     }),
-    next: '检查毛重和发货日期后点下一步。',
+    next: '检查毛重和发货日期后点「次へ」。',
   },
   {
     id: 'M061000',
     title: '⑤ 确认',
     values: () => ({}),
-    next: '核对全部内容后，由你点登记（Register Shipment）并打印标签。插件不会替你登记。',
+    next: '核对全部内容后，由你点「送り状を登録する」登记并打印标签。插件不会替你登记。',
   },
 ]
 

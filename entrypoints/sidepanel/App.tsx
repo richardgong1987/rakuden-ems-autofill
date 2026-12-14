@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { storage } from '#imports'
 import { adminOrderUrl, fetchDeclaration, fetchShippingQueue, NotSignedInError, orderIdInActiveTab } from '@/lib/admin-api'
-import { ADMIN_URL } from '@/lib/config'
+import { ADMIN_URL, LATEST_DOWNLOAD_URL } from '@/lib/config'
 import { fillActiveTab, scanActiveTab } from '@/lib/content-messages'
 import type { QueuedOrder } from '@/lib/declaration'
 import { nonLatinFields, toShipment, type Shipment } from '@/lib/shipment'
+import { installedVersion, newerVersionAvailable } from '@/lib/updates'
 
 // In extension storage, so the chosen order survives closing and reopening the panel.
 const selectedShipment = storage.defineItem<Shipment | null>('local:selectedShipment', { fallback: null })
@@ -30,11 +31,36 @@ export default function App() {
 
   return (
     <main>
-      <h1>EMS 自动填写</h1>
+      <h1>
+        EMS 自动填写 <small>v{installedVersion()}</small>
+      </h1>
+      <UpdateNotice />
       <OrderPicker chosenOrderId={shipment?.content.order_id ?? null} onChosen={choose} />
       {shipment && <ShipmentSummary shipment={shipment} />}
       <PageActions shipment={shipment} />
     </main>
+  )
+}
+
+function UpdateNotice() {
+  const [latest, setLatest] = useState<string | null>(null)
+
+  useEffect(() => {
+    // Only a hint: without it the panel still works, so a failed check stays in the console.
+    newerVersionAvailable().then(setLatest).catch(console.warn)
+  }, [])
+
+  if (!latest) {
+    return null
+  }
+  return (
+    <NoticeView
+      notice={{
+        text: `有新版本 v${latest}：下载后解压到原来的文件夹，覆盖旧文件，再到 chrome://extensions 点这个插件的刷新按钮。`,
+        link: { href: LATEST_DOWNLOAD_URL, text: '下载新版' },
+        isProblem: true,
+      }}
+    />
   )
 }
 
