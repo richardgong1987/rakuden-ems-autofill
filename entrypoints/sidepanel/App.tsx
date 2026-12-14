@@ -1,21 +1,16 @@
 import { useEffect, useState } from 'react'
 import { storage } from '#imports'
-import { adminOrderUrl, fetchDeclaration, fetchShippingQueue, NotSignedInError, orderIdInActiveTab } from '@/lib/admin-api'
-import { ADMIN_URL, LATEST_DOWNLOAD_URL } from '@/lib/config'
+import { adminOrderUrl, fetchDeclaration, fetchShippingQueue, orderIdInActiveTab } from '@/lib/admin-api'
+import { LATEST_DOWNLOAD_URL } from '@/lib/config'
 import { fillActiveTab, scanActiveTab } from '@/lib/content-messages'
 import type { QueuedOrder } from '@/lib/declaration'
 import { nonLatinFields, toShipment, type Shipment } from '@/lib/shipment'
 import { installedVersion, newerVersionAvailable } from '@/lib/updates'
+import { LabelUpload } from './LabelUpload'
+import { type Notice, NoticeView, problemNotice } from './notice'
 
 // In extension storage, so the chosen order survives closing and reopening the panel.
 const selectedShipment = storage.defineItem<Shipment | null>('local:selectedShipment', { fallback: null })
-
-type Notice = {
-  text: string
-  details?: string[]
-  link?: { href: string; text: string }
-  isProblem: boolean
-}
 
 export default function App() {
   const [shipment, setShipment] = useState<Shipment | null>(null)
@@ -38,6 +33,7 @@ export default function App() {
       <OrderPicker chosenOrderId={shipment?.content.order_id ?? null} onChosen={choose} />
       {shipment && <ShipmentSummary shipment={shipment} />}
       <PageActions shipment={shipment} />
+      {shipment && <LabelUpload key={shipment.content.order_id} shipment={shipment} />}
     </main>
   )
 }
@@ -211,34 +207,4 @@ function PageActions({ shipment }: { shipment: Shipment | null }) {
       <NoticeView notice={notice} />
     </section>
   )
-}
-
-function NoticeView({ notice }: { notice: Notice | null }) {
-  if (!notice) {
-    return null
-  }
-  return (
-    <div className={notice.isProblem ? 'notice problem' : 'notice'}>
-      <p>{notice.text}</p>
-      {notice.details && notice.details.length > 0 && (
-        <ul>
-          {notice.details.map((detail) => (
-            <li key={detail}>{detail}</li>
-          ))}
-        </ul>
-      )}
-      {notice.link && (
-        <a href={notice.link.href} target="_blank" rel="noreferrer">
-          {notice.link.text}
-        </a>
-      )}
-    </div>
-  )
-}
-
-function problemNotice(error: unknown): Notice {
-  if (error instanceof NotSignedInError) {
-    return { text: error.message, link: { href: `${ADMIN_URL}/app`, text: '打开后台' }, isProblem: true }
-  }
-  return { text: error instanceof Error ? error.message : String(error), isProblem: true }
 }

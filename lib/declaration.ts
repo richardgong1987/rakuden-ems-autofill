@@ -1,6 +1,6 @@
 // The shapes the store's admin API returns. Copied from the store backend
 // (my-medusa-store/apps/backend/src/lib/declaration/types.ts and
-// src/lib/shipping-queue/types.ts): change them together.
+// src/lib/shipping-queue/types.ts, src/api/admin/orders/[id]/ems-labels/route.ts): change them together.
 
 export type DeclarationParty = {
   name: string
@@ -69,4 +69,16 @@ export type QueuedOrder = {
   sticks: number | null
   net_weight_g: number | null
   is_declaration_confirmed: boolean
+}
+
+/** A label PDF the backend keeps for an order, from POST /admin/orders/:id/ems-labels. */
+export type EmsLabel = {
+  id: string
+  order_id: string
+  tracking_number: string
+  file_name: string
+  size_bytes: number
+  sha256: string
+  uploaded_by: string
+  created_at: string
 }

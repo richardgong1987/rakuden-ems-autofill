@@ -4,7 +4,8 @@ A Chrome extension that fills Japan Post's EMS form on
 [International Mail My Page](https://www.int-mypage.post.japanpost.jp/mypage/M010000.do)
 (国際郵便マイページサービス, PC version) from the store's customs declarations. It fills the
 screen in front of you and stops: staff check each page and click "next" themselves. It never
-submits a form, and never registers a shipment.
+submits a form, and never registers a shipment. Once Japan Post has printed the label, it
+uploads the label PDF to the store's admin, which keeps it in private storage for audit.
 
 Staff install and use it as described in [the staff guide](docs/staff-guide.zh-CN.md) (Chinese).
 
@@ -15,10 +16,11 @@ section 5) and reads what the store backend already produces for the EMS entry s
 
 | Part | File | Job |
 | --- | --- | --- |
-| Side panel | `entrypoints/sidepanel/` | Loads an order (from the admin order page in the current tab, or the queue), runs "fill" and "scan" on the current tab |
-| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue`, `GET /admin/orders/:id/declaration`, the order id in an admin order page's URL |
+| Side panel | `entrypoints/sidepanel/` | Loads an order (from the admin order page in the current tab, or the queue), runs "fill" and "scan" on the current tab, uploads the label |
+| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue`, `GET /admin/orders/:id/declaration`, `POST /admin/orders/:id/ems-labels`, the order id in an admin order page's URL |
 | Shipment rules | `lib/shipment.ts`, `lib/form-text.ts` | What a shipment is filled from; text as Japan Post accepts it |
-| Content script | `entrypoints/ems.content.ts` | Runs on My Page; answers the side panel's "scan" and "fill" requests |
+| Content script | `entrypoints/ems.content.ts` | Runs on My Page; answers the side panel's "scan", "fill" and "find the label PDF" requests |
+| Label PDF | `lib/label-pdf.ts` | Finds the PDF on My Page's print page, reads its EMS number, fetches it |
 | Field map | `lib/ems-screens.ts` | For each My Page screen, which control gets which value, and what staff do next |
 | Filling, scanning | `lib/fill.ts`, `lib/field-scan.ts` | Set values the way typing does; list a screen's controls |
 
@@ -50,6 +52,20 @@ then in My Page go to Create New Labels and click **填写此页** on each scree
 Each item on ③ is added with its row's Confirm button, which reloads the page, so that screen
 is filled once per item. The dangerous-goods statement on ③ is the sender's own and is left
 for staff to tick.
+
+**Keeping the label.** After registering, My Page shows the label PDF in a frame of its print
+page, from `/mypage/DOWNLOAD?pdf=<print time><EMS number><random>.pdf`. With that page open,
+**读取此页面单** finds the PDF (or takes the tab's own address when the tab shows only the PDF,
+where no content script runs), fetches it with the My Page session and shows its EMS number
+beside the chosen order. **上传到后台** then posts it to `POST /admin/orders/:id/ems-labels`. Two
+clicks on purpose: the backend keeps a label for one order only and never deletes one, so the
+pair is checked first. The backend's side is in `my-medusa-store/docs/ems-labels.md`.
+
+```
+side panel ── tabs.sendMessage({ type: 'findLabelPdf' }) ──► ems.content.ts: iframe[src*="DOWNLOAD?pdf="]
+     ├─ fetch (My Page session) ──► the PDF, checked to start with %PDF-
+     └─ fetch (admin session, multipart: file, tracking_number) ──► store admin ──► private S3 bucket
+```
 
 **Rules.**
 

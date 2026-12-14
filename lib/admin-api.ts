@@ -1,6 +1,7 @@
 import { browser } from '#imports'
 import { ADMIN_URL } from './config'
-import type { DeclarationResponse, QueuedOrder } from './declaration'
+import type { DeclarationResponse, EmsLabel, QueuedOrder } from './declaration'
+import type { LabelPdf } from './label-pdf'
 
 export class NotSignedInError extends Error {
   constructor() {
@@ -35,12 +36,24 @@ export function orderIdFromAdminUrl(url: string | undefined): string | null {
 }
 
 export async function fetchShippingQueue(): Promise<QueuedOrder[]> {
-  const body = await getFromAdmin<{ orders: QueuedOrder[] }>('/admin/shipping-queue')
+  const body = await requestAdmin<{ orders: QueuedOrder[] }>('/admin/shipping-queue')
   return body.orders
 }
 
 export function fetchDeclaration(orderId: string): Promise<DeclarationResponse> {
-  return getFromAdmin(`/admin/orders/${encodeURIComponent(orderId)}/declaration`)
+  return requestAdmin(`/admin/orders/${encodeURIComponent(orderId)}/declaration`)
+}
+
+/** Keeps the label PDF with the order, for audit. Sending the same PDF again changes nothing. */
+export async function uploadEmsLabel(orderId: string, label: LabelPdf, pdf: Blob): Promise<EmsLabel> {
+  const form = new FormData()
+  form.append('tracking_number', label.trackingNumber)
+  form.append('file', pdf, label.fileName)
+  const body = await requestAdmin<{ ems_label: EmsLabel }>(`/admin/orders/${encodeURIComponent(orderId)}/ems-labels`, {
+    method: 'POST',
+    body: form,
+  })
+  return body.ems_label
 }
 
 export function adminOrderUrl(orderId: string): string {
@@ -49,10 +62,10 @@ export function adminOrderUrl(orderId: string): string {
 
 // Sent with the admin's own session cookie, so the extension keeps no key and the
 // admin sees each request as the staff member who is signed in.
-async function getFromAdmin<T>(path: string): Promise<T> {
+async function requestAdmin<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${ADMIN_URL}${path}`, { credentials: 'include' })
+    response = await fetch(`${ADMIN_URL}${path}`, { ...init, credentials: 'include' })
   } catch {
     throw new AdminApiError(`连不上后台（${ADMIN_URL}）：检查网络后重试。`)
   }
