@@ -16,8 +16,9 @@ section 5) and reads what the store backend already produces for the EMS entry s
 
 | Part | File | Job |
 | --- | --- | --- |
-| Side panel | `entrypoints/sidepanel/` | Loads an order (from the admin order page in the current tab, or the queue), runs "fill" and "scan" on the current tab, uploads the label |
-| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue`, `GET /admin/orders/:id/declaration`, `POST /admin/orders/:id/ems-labels`, the order id in an admin order page's URL |
+| Side panel | `entrypoints/sidepanel/` | Loads an order (from the admin order page in the current tab, or the queue), or takes the orders ticked in the admin's order list one after another, runs "fill" and "scan" on the current tab, uploads the label |
+| Admin client | `lib/admin-api.ts` | `GET /admin/shipping-queue`, `GET /admin/order-list-details`, `GET /admin/orders/:id/declaration`, `POST /admin/orders/:id/ems-labels`, the order id in an admin order page's URL, the ticked orders in the order list's |
+| Order batch | `lib/order-batch.ts`, `entrypoints/sidepanel/use-order-batch.ts` | Which ticked orders still need a label, and which comes next |
 | Shipment rules | `lib/shipment.ts`, `lib/form-text.ts` | What a shipment is filled from; text as Japan Post accepts it |
 | Content script | `entrypoints/ems.content.ts` | Runs on My Page; answers the side panel's "scan", "fill" and "find the label PDF" requests |
 | Label PDF | `lib/label-pdf.ts` | Finds the PDF on My Page's print page, reads its EMS number, fetches it |
@@ -33,6 +34,13 @@ side panel ── fetch (admin session cookie) ──► store admin: the order'
                                                           screen id from <form id="M…">
                                                           → rules in lib/ems-screens.ts
 ```
+
+**Several orders.** The admin's order list keeps its ticks in its address
+(`/app/orders?selected=order_a,order_b`). **载入勾选的订单** reads them from the current tab,
+leaves out those not waiting to ship, and chooses the first without a label. Each upload then
+chooses the next one. Only the order ids are stored: whether an order has a label is asked of
+the admin, so a batch goes on after the panel is closed. Filling and registering stay as below,
+one screen and one order at a time.
 
 **Signing in.** The extension uses the admin session of whoever is signed in to
 `https://riyan2.raku-den.net/app` in the same Chrome profile. It stores no API key, and the admin

@@ -7,7 +7,9 @@ import type { QueuedOrder } from '@/lib/declaration'
 import { nonLatinFields, toShipment, type Shipment } from '@/lib/shipment'
 import { installedVersion, newerVersionAvailable } from '@/lib/updates'
 import { LabelUpload } from './LabelUpload'
+import { OrderBatchSection } from './OrderBatchSection'
 import { type Notice, NoticeView, problemNotice } from './notice'
+import { useOrderBatch } from './use-order-batch'
 
 // In extension storage, so the chosen order survives closing and reopening the panel.
 const selectedShipment = storage.defineItem<Shipment | null>('local:selectedShipment', { fallback: null })
@@ -19,10 +21,14 @@ export default function App() {
     void selectedShipment.getValue().then(setShipment)
   }, [])
 
-  async function choose(next: Shipment) {
+  async function chooseOrder(orderId: string) {
+    const next = toShipment(await fetchDeclaration(orderId))
     await selectedShipment.setValue(next)
     setShipment(next)
   }
+
+  const { batch, notice: batchNotice, load, choose, goOnAfter } = useOrderBatch(chooseOrder)
+  const chosenOrderId = shipment?.content.order_id ?? null
 
   return (
     <main>
@@ -30,10 +36,11 @@ export default function App() {
         EMS 自动填写 <small>v{installedVersion()}</small>
       </h1>
       <UpdateNotice />
-      <OrderPicker chosenOrderId={shipment?.content.order_id ?? null} onChosen={choose} />
+      <OrderBatchSection batch={batch} notice={batchNotice} chosenOrderId={chosenOrderId} onLoad={load} onChoose={choose} />
+      <OrderPicker chosenOrderId={chosenOrderId} onChoose={chooseOrder} />
       {shipment && <ShipmentSummary shipment={shipment} />}
       <PageActions shipment={shipment} />
-      {shipment && <LabelUpload key={shipment.content.order_id} shipment={shipment} />}
+      {shipment && <LabelUpload key={shipment.content.order_id} shipment={shipment} onUploaded={goOnAfter} />}
     </main>
   )
 }
@@ -62,10 +69,10 @@ function UpdateNotice() {
 
 type OrderPickerProps = {
   chosenOrderId: string | null
-  onChosen: (shipment: Shipment) => Promise<void>
+  onChoose: (orderId: string) => Promise<void>
 }
 
-function OrderPicker({ chosenOrderId, onChosen }: OrderPickerProps) {
+function OrderPicker({ chosenOrderId, onChoose }: OrderPickerProps) {
   const [orders, setOrders] = useState<QueuedOrder[] | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
@@ -82,7 +89,7 @@ function OrderPicker({ chosenOrderId, onChosen }: OrderPickerProps) {
   async function choose(findOrderId: () => string | Promise<string>) {
     setNotice(null)
     try {
-      await onChosen(toShipment(await fetchDeclaration(await findOrderId())))
+      await onChoose(await findOrderId())
     } catch (error) {
       setNotice(problemNotice(error))
     }

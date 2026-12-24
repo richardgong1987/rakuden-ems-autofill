@@ -11,7 +11,7 @@ type FoundLabel = { label: LabelPdf; pdf: Blob }
  * Keeps the label Japan Post printed with the order, for audit (my-medusa-store/docs/ems-labels.md).
  * Read first, then upload: a label can be kept for one order only, so staff check the pair first.
  */
-export function LabelUpload({ shipment }: { shipment: Shipment }) {
+export function LabelUpload({ shipment, onUploaded }: { shipment: Shipment; onUploaded: (orderId: string) => Promise<void> }) {
   const [found, setFound] = useState<FoundLabel | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [isBusy, setIsBusy] = useState(false)
@@ -45,6 +45,7 @@ export function LabelUpload({ shipment }: { shipment: Shipment }) {
         link: { href: adminOrderUrl(orderId), text: '在后台查看' },
         isProblem: false,
       })
+      await onUploaded(orderId)
     })
 
   return (

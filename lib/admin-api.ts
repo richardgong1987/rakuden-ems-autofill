@@ -1,6 +1,6 @@
 import { browser } from '#imports'
 import { ADMIN_URL } from './config'
-import type { DeclarationResponse, EmsLabel, QueuedOrder } from './declaration'
+import type { DeclarationResponse, EmsLabel, OrderListDetails, QueuedOrder } from './declaration'
 import type { LabelPdf } from './label-pdf'
 
 export class NotSignedInError extends Error {
@@ -12,6 +12,12 @@ export class NotSignedInError extends Error {
 export class NotOnAdminOrderError extends Error {
   constructor() {
     super(`请在当前标签页打开后台的订单详情页（${ADMIN_URL}/app/orders/…），再点这个按钮。`)
+  }
+}
+
+export class NoTickedOrdersError extends Error {
+  constructor() {
+    super(`请在当前标签页打开后台的订单列表（${ADMIN_URL}/app/orders），勾选订单，再点这个按钮。`)
   }
 }
 
@@ -35,9 +41,37 @@ export function orderIdFromAdminUrl(url: string | undefined): string | null {
   return new URL(url).pathname.match(/^\/app\/orders\/(order_[0-9A-Za-z]+)(?:\/|$)/)?.[1] ?? null
 }
 
+/** The orders ticked in the admin's order list, open in the active tab. */
+export async function tickedOrderIdsInActiveTab(): Promise<string[]> {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
+  const orderIds = tickedOrderIdsFromAdminUrl(tab?.url)
+  if (!orderIds.length) {
+    throw new NoTickedOrdersError()
+  }
+  return orderIds
+}
+
+/** The list keeps its ticks in its address: …/app/orders?selected=order_01…,order_02…. */
+export function tickedOrderIdsFromAdminUrl(url: string | undefined): string[] {
+  if (!url?.startsWith(`${ADMIN_URL}/`)) {
+    return []
+  }
+  const { pathname, searchParams } = new URL(url)
+  if (!/^\/app\/orders\/?$/.test(pathname)) {
+    return []
+  }
+  return (searchParams.get('selected') ?? '').split(',').filter((id) => /^order_[0-9A-Za-z]+$/.test(id))
+}
+
 export async function fetchShippingQueue(): Promise<QueuedOrder[]> {
   const body = await requestAdmin<{ orders: QueuedOrder[] }>('/admin/shipping-queue')
   return body.orders
+}
+
+/** Which of these orders already have a label kept in the admin. */
+export async function fetchLabelledOrderIds(orderIds: string[]): Promise<Set<string>> {
+  const body = await requestAdmin<{ orders: OrderListDetails[] }>(`/admin/order-list-details?order_ids=${orderIds.map(encodeURIComponent).join(',')}`)
+  return new Set(body.orders.filter((order) => order.ems_label_numbers.length > 0).map((order) => order.order_id))
 }
 
 export function fetchDeclaration(orderId: string): Promise<DeclarationResponse> {
